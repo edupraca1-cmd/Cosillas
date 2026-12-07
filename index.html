@@ -1045,6 +1045,7 @@
             <button onclick="cambiarFecha(1)">Seg ▶</button>
         </div>
         
+        <div id="lar-apartar" style="display:none; font-size:12.5px; color:#475569; margin:6px 2px 8px; padding:5px 8px; border-left:3px solid #cbd5e1; line-height:1.35;"></div>
         <div id="lista-reparto-vacia" style="text-align: center; color: #64748b; margin-top: 40px; display: none; font-size: 15px;">
             Sem encomendas registadas para este dia.
         </div>
@@ -1153,7 +1154,7 @@
             </div>
         </div>
         <label class="mais-opcao"><input type="checkbox" id="mais-deslizar" onchange="deslizarAlternar(this.checked)"> ↔️ Deslizar para mudar de pestanha</label>
-        <p class="app-version" id="app-version">Beta 0.1.39</p>
+        <p class="app-version" id="app-version">Beta 0.1.40</p>
     </div>
 
     <!-- SUBMÓDULOS -->
@@ -2829,7 +2830,10 @@ var UJ = (function () {
             if (typeof actual.deslizar === 'boolean') estado.deslizar = actual.deslizar;   // v23.20: deslizar entre pestanhas
             if (actual.folhas && typeof actual.folhas === 'object' && !Array.isArray(actual.folhas)) estado.folhas = actual.folhas;   // v23.19: Folhas da semana (último cliente e formato por cliente)
             if (actual.ffiados && typeof actual.ffiados === 'object' && !Array.isArray(actual.ffiados)) estado.ffiados = actual.ffiados;   // Beta 0.1.9: Folhas de Fiados (colunas e «pago até»)
-            if (actual.avisos && typeof actual.avisos === 'object' && !Array.isArray(actual.avisos)) estado.avisos = actual.avisos;   // Beta 0.1.28: Clientes Mensais (quem entra nos avisos)
+            if (actual.avisos && typeof actual.avisos === 'object' && !Array.isArray(actual.avisos)) estado.avisos = actual.avisos;
+            if (Array.isArray(actual.lar_pend)) estado.lar_pend = actual.lar_pend;   // Beta 0.1.40: lembretes da Laranjeira (0.1.36)
+            if (actual.lar_marg_vista && typeof actual.lar_marg_vista === 'object' && !Array.isArray(actual.lar_marg_vista)) estado.lar_marg_vista = actual.lar_marg_vista;   // Beta 0.1.40: margens já avisadas (0.1.38)
+            if (Array.isArray(actual.lar_marg_avisos)) estado.lar_marg_avisos = actual.lar_marg_avisos;   // Beta 0.1.40   // Beta 0.1.28: Clientes Mensais (quem entra nos avisos)
 
             // Férias e feriados do Diário
             if (actual.diario_cfg && typeof actual.diario_cfg === 'object') estado.diario_cfg = actual.diario_cfg;
@@ -6005,7 +6009,7 @@ var UJ = (function () {
                 const fq = fix ? pedFixQ(fix, iso) : null, cliE = regBuscar(e.nombre, e.aldea)[0] || null;   // v23.18: o habitual desse dia (Fiados ou manual) e o cliente (Férias/Fechado)
                 if (fix && !ausente) { ef = pedEf(pr.q, fq); if (flm) { efb = Object.assign({}, ef); ef = pedEfFl(pr.q, fq, flm); } }
                 else if (lar && !fix) {
-                    // Beta 0.1.35: a margem do dia (seg-sex / sábado) já está na base; só soma o que passa dela. A margem gasta-se uma vez se houver duas encomendas no mesmo dia.
+                    // Beta 0.1.40: a encomenda soma inteira; a margem (o que costumam levar além do que encomendam) é à parte e só serve para apartar.
                     if (!pool.__marg) { pool.__marg = {}; PED_ORDEM.forEach(id => { pool.__marg[id] = pedLarMarg(iso, id); }); }
                     const mg = pool.__marg, ov = pedObj(lm[String(e.id)]);
                     lX = iso;
@@ -6013,8 +6017,7 @@ var UJ = (function () {
                     Object.keys(pr.q).forEach(id => {
                         if (pr.q[id] > 0) { lq[id] = mg[id] || 0; lh[id] = ov[id] !== undefined ? pedN9(ov[id]) : (mg[id] || 0); if (ov[id] !== undefined) corr = true; }
                     });
-                    ef = pedEf(pr.q, lh);
-                    Object.keys(pr.q).forEach(id => { if (pr.q[id] > 0 && mg[id]) mg[id] = Math.max(0, mg[id] - pr.q[id]); });
+                    ef = Object.assign({}, pr.q);   // Beta 0.1.40
                 } else ef = Object.assign({}, pr.q);
                 const dif = Object.keys(pr.q).some(id => ef[id] !== pr.q[id]);
                 return { id: String(e.id), nome: e.nombre || '', aldea: e.aldea || '', texto: e.pedido || '', q: pr.q, ef, efb: efb || ef, flm, dif, fix, fq, aus: ausente, ausM: fix ? (aus[fix.cid] || '') : '', fech: pedFechadoDia(cliE, iso), desc: pr.desc, tem: Object.keys(pr.q).length > 0, lar, vesp: !!e.pedirDiaAnterior, ult: pedUltimaLista(e.nombre, e.aldea, iso), fj: !!e.fj, lh, lsem, lX, corr, lq, lpad };
@@ -6077,21 +6080,21 @@ var UJ = (function () {
             const tit = av.some(a => a.tipo === 'aviso') ? '⚠️ Atenção Laranjeira' : 'ℹ️ Laranjeira';
             return `<div class="ped-aviso lar"><b>${tit}</b>${linhas}</div>`;
         }
-        function pedLarLinhas(e) {   // Beta 0.1.35: por pão: encomendaram · margem (corrigível) · soma
+        function pedLarLinhas(e) {   // Beta 0.1.40: por pão: encomendaram · margem (corrigível) · apartar (= encomenda + margem)
             if (!e.tem || !e.lh) return '';
             const ids = PED_ORDEM.filter(id => e.q[id] > 0);
             if (!ids.length) return '';
             const linhas = ids.map(id => {
-                const h = e.lh[id] || 0, soma = e.ef[id] || 0, nm = pedNome(id), eid = esc(e.id);
-                return `<div class="ped-lar-r"><b>${esc(PED_SIGLA[id])}</b><span>${e.q[id]}</span><span class="ped-lar-c"><button type="button" aria-label="Menos margem ${esc(nm)}" onclick="pedLarAj('${eid}','${id}',-1)">−</button><b>${h}</b><button type="button" aria-label="Mais margem ${esc(nm)}" onclick="pedLarAj('${eid}','${id}',1)">+</button></span><b class="soma">→ ${soma}</b></div>`;
+                const h = e.lh[id] || 0, ap = (e.q[id] || 0) + h, nm = pedNome(id), eid = esc(e.id);
+                return `<div class="ped-lar-r"><b>${esc(PED_SIGLA[id])}</b><span>${e.q[id]}</span><span class="ped-lar-c"><button type="button" aria-label="Menos margem ${esc(nm)}" onclick="pedLarAj('${eid}','${id}',-1)">−</button><b>${h}</b><button type="button" aria-label="Mais margem ${esc(nm)}" onclick="pedLarAj('${eid}','${id}',1)">+</button></span><b class="soma">${ap}</b></div>`;
             }).join('');
             const sig = q => esc(ids.filter(i => (q[i] || 0) > 0).map(i => q[i] + ' ' + (PED_SIGLA[i] || i)).join(' · ') || 'nada');
-            const mt = esc(pedLarMargTxt(e.lX)), dia = pedDiaSem(e.lX) === 6 ? 'ao sábado' : 'à ' + DIARIO_DIAS[pedDiaSem(e.lX)].split('-')[0].toLowerCase();   // Beta 0.1.38
+            const mt = esc(pedLarMargTxt(e.lX)), dia = pedDiaSem(e.lX) === 6 ? 'ao sábado' : 'à ' + DIARIO_DIAS[pedDiaSem(e.lX)].split('-')[0].toLowerCase();
             const hist = pedLarHist(e.lX), diaPl = DIARIO_DIAS[pedDiaSem(e.lX)].split('-')[0].toLowerCase() + 's';
             const histT = hist.length ? `<div class="ped-dia-s"><b>Últimas ${hist.length} ${esc(diaPl)}</b> (${esc(hist.map(r => pedDiaCurto(r.X).split(' ').pop()).join(' · '))}):` + ids.map(id => `<br>${esc(PED_SIGLA[id] || id)}: pediram ${hist.map(r => r.q[id] || 0).join('·')} · deixaste ${hist.map(r => Math.max(0, (r.l[id] || 0) - (r.pad[id] || 0))).join('·')}`).join('') + '</div>' : '';
             const nota = e.corr ? `<b>Margem corrigida por ti:</b> ${sig(e.lh)} · a margem ${dia} é ${mt}.`
-                : `«Margem» = o que a Laranjeira costuma levar ${dia} além do que encomenda (${mt}), calculada com as últimas semanas; já está na tua base. Só soma o que passa da margem e isso sobe a base; ao entregar, a app pergunta se o desconta.`;
-            return `<div class="ped-lar"><div class="ped-lar-h"><span>Pão</span><span>Pedem</span><span>Margem</span><span style="text-align:right">Soma</span></div>${linhas}<div class="ped-dia-s">${nota}${e.corr ? ` <button type="button" class="ped-link" onclick="pedLarRepor('${esc(e.id)}')">repor</button>` : ''}</div>${histT}</div>`;
+                : `A encomenda soma inteira ao pedido. «Margem» = o que a Laranjeira costuma levar ${dia} além do que encomenda (${mt}; mediana das últimas 4 semanas), já na tua base. Aparta a encomenda + a margem.`;
+            return `<div class="ped-lar"><div class="ped-lar-h"><span>Pão</span><span>Pedem</span><span>Margem</span><span style="text-align:right">Apartar</span></div>${linhas}<div class="ped-dia-s">${nota}${e.corr ? ` <button type="button" class="ped-link" onclick="pedLarRepor('${esc(e.id)}')">repor</button>` : ''}</div>${histT}</div>`;
         }
         function pedLarAj(encId, id, dir) {
             const D = pedDataAtual(), c = pedCalc(D), e = c.encs.find(x => x.id === String(encId));
@@ -6430,7 +6433,7 @@ var UJ = (function () {
             if (delta > 0 && partes.length === 1) {
                 const z = partes[0].z, q = z.q[id] || 0, falta = F - BM;
                 if (z.fix) mot = `${z.nome} é fixo: tem ${(z.fq && z.fq[id]) || 0} ${sg} na base e encomendou ${q}. ${falta} ${sg} não estão na base.`;
-                else if (z.lh) mot = `${z.nome} encomendou ${q} ${sg} e deixaste ${z.lh[id] || 0} (já na base). ${falta} ${sg} não estão na base.`;
+                else if (z.lh) mot = `${z.nome} encomendou ${q} ${sg} (a margem de ${z.lh[id] || 0} é à parte e já está na base). ${falta} ${sg} não estão na base.`;
                 else mot = `${z.nome} não está na base: encomendou ${q} ${sg}.`;
                 if (delta !== falta) mot += ` A base de ${sg} é sempre múltiplo de 5: sobe ${delta} (de ${atual} para ${para}).`;
             } else if (delta > 0) {
@@ -6537,7 +6540,7 @@ var UJ = (function () {
                             const q = x.q[id] || 0;
                             let mot;
                             if (x.fix) mot = `${x.nome} é fixo: tem ${(x.fq && x.fq[id]) || 0} ${sg} na base e encomendou ${q}. ${falta} ${sg} não estão na base.`;
-                            else if (x.lh) mot = `${x.nome} encomendou ${q} ${sg} e a margem é ${x.lh[id] || 0} (já na base). ${falta} ${sg} passam da margem: sobe a base (ao entregar, a app pergunta se desconta).`;
+                            else if (x.lh) mot = `${x.nome} encomendou ${q} ${sg} (a margem de ${x.lh[id] || 0} é à parte e já está na base). ${falta} ${sg} não estão na base: sobe a base (ao entregar, a app pergunta se desconta).`;
                             else mot = `${x.nome} não está na base: encomendou ${q} ${sg}.`;
                             const paraN = pedR5(id, atual + falta);
                             if (paraN === atual) return;   // Beta 0.1.24: arredondado a múltiplo de 5 a base fica igual
@@ -6602,7 +6605,7 @@ var UJ = (function () {
                         if (bm <= 0 || atual <= 0) return;
                         const baixa = Math.min(bm, atual), sg = PED_SIGLA[id] || id;
                         const mot = dat ? `A encomenda de ${nome} (${dia}) foi anulada: a base de ${dia} volta ao normal (${baixa} ${sg}).`
-                            : (ent && larE) ? `A encomenda de ${nome} (${dia}) foi entregue: tinha subido a base ${bm} ${sg} por passar da margem. Desconta ${baixa}.`
+                            : (ent && larE) ? `A encomenda de ${nome} (${dia}) foi entregue: tinha subido a base ${bm} ${sg} com a encomenda. Desconta ${baixa}.`
                             : ent ? `A encomenda de ${nome} (${dia}) foi entregue e tinha subido a base ${bm} ${sg}. Se este pão não pertence à base, repõe ${baixa}.`
                             : `A encomenda de ${nome} (${dia}) foi anulada e tinha subido a base ${bm} ${sg}. Repõe ${baixa}.`;
                         const q = { w, id, de: atual, para: atual - baixa, delta: -baixa, org, d: e.fecha, dt: dat ? e.fecha : undefined, mot, comp: { d: e.fecha, id, v: (!ent && PED_M5.includes(id)) ? (pedCompJa(e, id) || baixa) : baixa }, eid: String(e.id) };
@@ -7529,7 +7532,7 @@ var UJ = (function () {
                     const sm = pedQTxt(e.ef);
                     lido += ' → ' + (sm ? 'soma só ' + esc(sm) : 'nada a somar');
                 }
-                const extra = (e.desc.length ? ' · <b>não percebi:</b> ' + esc(e.desc.join(', ')) : '') + (e.vesp ? ' · 📌 Pedir na véspera' : '') + (e.lar && !e.fix ? '<br>Laranjeira: só se soma o que passa do que já deixaste.' : '') + (e.fj ? '<br>🕓 fora da jornada · não soma ao pedido' + (inc ? ' (somada porque marcaste a caixa)' : ' (marca a caixa para somar)') : '') + (e.aus ? (e.ausM === 'pausa' ? ' · 🏖️ Férias/Fechado neste dia: soma tudo' : ' · fixo que não leva pão neste dia: soma tudo') : (e.fech ? ' · 🏖️ Férias/Fechado neste dia' : '')) + (e.ult ? '<br>🧾 Deixaste da última vez (' + esc(pedDiaCurto(e.ult.data)) + '): ' + esc(e.ult.txt) : '');
+                const extra = (e.desc.length ? ' · <b>não percebi:</b> ' + esc(e.desc.join(', ')) : '') + (e.vesp ? ' · 📌 Pedir na véspera' : '') + (e.lar && !e.fix ? '<br>Laranjeira: soma a encomenda inteira; aparta também a margem.' : '') + (e.fj ? '<br>🕓 fora da jornada · não soma ao pedido' + (inc ? ' (somada porque marcaste a caixa)' : ' (marca a caixa para somar)') : '') + (e.aus ? (e.ausM === 'pausa' ? ' · 🏖️ Férias/Fechado neste dia: soma tudo' : ' · fixo que não leva pão neste dia: soma tudo') : (e.fech ? ' · 🏖️ Férias/Fechado neste dia' : '')) + (e.ult ? '<br>🧾 Deixaste da última vez (' + esc(pedDiaCurto(e.ult.data)) + '): ' + esc(e.ult.txt) : '');
                 return `<label class="${e.tem ? '' : 'off'}"><input type="checkbox" ${inc ? 'checked' : ''} ${e.tem ? '' : 'disabled'} aria-label="Somar ${esc(e.nome)}" onchange="pedEncInc('${esc(e.id)}', this.checked)"><span><b>${esc(e.nome)}</b> · ${esc(e.texto)}<br>= ${lido}${extra}</span></label>${pedLarLinhas(e)}`;
             }).join('') + '</div>' : `<p class="ped-ayuda">Sem encomendas para ${esc(dn)} na pestaña Encomendas.</p>`;
             const filas = PED_ORDEM.map(id => {
@@ -7622,6 +7625,20 @@ var UJ = (function () {
         function pedAjAuto(D, id) { let t = 0; pedBaseLogArr().forEach(l => { if (l && !l.des && l.comp && l.comp.d === D && l.comp.id === id && /^enc/.test(String(l.org))) t += l.comp.v; }); return t; }
         function pedBaseTxt(w) { const b = pedBaseLer(w); return PED_ORDEM.filter(id => b[id] > 0).map(id => b[id] + ' ' + (PED_SIGLA[id] || id)).join(' · '); }
         // o que ficou na Laranjeira há 7 dias (já dentro da base) com o mínimo de 1 PM · 5 B · 5 PS; null = não se mostra
+        function pedLarApartarTxt(D) {   // Beta 0.1.40: o que apartar para a Laranjeira em D (margem + encomenda); vazio se não vais lá ou já registaste a Lista dela
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(D) || pedDiaSem(D) === 0 || pedFechado(D)) return '';
+            const nd = nomeDiaDe(D);
+            const clis = regClientes().filter(pedEhLar).filter(k => (!(Array.isArray(k.days) && k.days.length) || k.days.includes(nd)) && !pedFechadoDia(k, D));
+            if (!clis.length || clis.some(c => pedListaEm(c, D))) return '';
+            const encs = pedEncs(D).filter(e => e.lar && e.tem), q = {}, mg = {};
+            PED_ORDEM.forEach(id => { mg[id] = pedLarMarg(D, id); });
+            encs.forEach(e => Object.keys(e.q).forEach(id => { if (e.q[id] > 0) { q[id] = (q[id] || 0) + e.q[id]; if (e.lh && e.lh[id] !== undefined) mg[id] = e.lh[id]; } }));
+            const ap = PED_ORDEM.filter(id => (q[id] || 0) + (mg[id] || 0) > 0).map(id => ((q[id] || 0) + (mg[id] || 0)) + ' ' + (PED_SIGLA[id] || id));
+            if (!ap.length) return '';
+            const txt = o => PED_ORDEM.filter(id => o[id] > 0).map(id => o[id] + ' ' + (PED_SIGLA[id] || id)).join(' · ');
+            const det = Object.keys(q).length ? ' <span style="color:#94a3b8">(margem ' + esc(txt(mg) || '0') + ' + encomenda ' + esc(txt(q)) + ')</span>' : ' <span style="color:#94a3b8">(margem, sem encomenda)</span>';
+            return '🧺 <b>Laranjeira</b> · apartar: ' + esc(ap.join(' · ')) + det;
+        }
         function pedLarDeixado(D, id, encs) {
             const nd = nomeDiaDe(D);
             const clis = regClientes().filter(pedEhLar).filter(k => !(Array.isArray(k.days) && k.days.length) || k.days.includes(nd));
@@ -10246,6 +10263,7 @@ var UJ = (function () {
             // "Ant" só aparece quando não se está a ver o dia de hoje
             document.getElementById('btn-fecha-ant').style.display = (fechaStr === formatearFechaLocal(new Date())) ? 'none' : '';
 
+            try { const la = document.getElementById('lar-apartar'), t = pedLarApartarTxt(fechaStr); la.innerHTML = t; la.style.display = t ? '' : 'none'; } catch (e) {}   // Beta 0.1.40
             const contPend = document.getElementById('reparto-pendientes');
             const contEntr = document.getElementById('reparto-entregados');
             contPend.innerHTML = ''; contEntr.innerHTML = '';
