@@ -89,6 +89,7 @@
         .menu-card { position: relative; }
         /* v19.4 · aviso fixo enquanto a jornada está em pausa (em todos os ecrãs) */
         #banner-pausa { display: none; position: fixed; top: 0; left: 0; right: 0; z-index: 1500; height: 48px; background: #f59e0b; color: #1f2937; padding: 6px 12px; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; font-weight: 600; line-height: 1.25; box-shadow: 0 2px 8px rgba(0,0,0,.22); }
+        #tab-mais { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }   /* Beta 0.1.49: manter carregado = pausa */
         #banner-pausa button { flex: none; background: #1f2937; color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; font-size: 14px; font-weight: 700; cursor: pointer; }
         body.en-pausa #banner-pausa { display: flex; }
         body.en-pausa { padding-top: 60px; }
@@ -1161,7 +1162,7 @@
             </div>
         </div>
         <label class="mais-opcao"><input type="checkbox" id="mais-deslizar" onchange="deslizarAlternar(this.checked)"> ↔️ Deslizar para mudar de pestanha</label>
-        <p class="app-version" id="app-version">Beta 0.1.48</p>
+        <p class="app-version" id="app-version">Beta 0.1.49</p>
     </div>
 
     <!-- SUBMÓDULOS -->
@@ -1352,8 +1353,8 @@
             <button type="button" id="ff-editar" class="folha-add-btn" style="width:100%; margin-top:8px; display:none;" onclick="ffEditarAlternar()"></button>
             <button type="button" class="folha-add-btn" style="width:100%; margin-top:8px;" onclick="ffAddAbrir()">➕ Pôr um cliente nas Folhas</button>
         </div>
-        <button type="button" class="folha-add-btn ff-imprimir" onclick="ffImprimir()">🖨️ Imprimir / guardar PDF (todas as folhas do mês)</button>
-        <p class="ff-legenda" style="margin:8px 2px 0 2px;">Os valores vêm sozinhos dos movimentos: cada dia mostra o fiado desse dia; o que já se pagou aparece riscado (o pagamento abate sempre a dívida mais antiga). Os clientes aparecem pela ordem em que os visitas, 8 por folha. Toca no nome de um cliente para o tirar das folhas (os meses anteriores não mudam).</p>
+        <button type="button" class="folha-add-btn ff-imprimir" onclick="ffImprimirEscolher()">🖨️ Imprimir / guardar PDF (todas as folhas do mês)</button>
+        <p class="ff-legenda" style="margin:8px 2px 0 2px;">Os valores vêm sozinhos dos movimentos: cada dia mostra o fiado desse dia; o que já se pagou aparece riscado (o pagamento abate sempre a dívida mais antiga). Os clientes aparecem pela ordem em que os visitas, 8 por folha. Para continuar à mão (se o telemóvel falhar), «Imprimir» também tira as folhas como vão ou em branco, com mais uma folha vazia. Toca no nome de um cliente para o tirar das folhas (os meses anteriores não mudam).</p>
     </div>
 
     <!-- Beta 0.1.28 · Mais › Clientes Mensais -->
@@ -1962,7 +1963,7 @@
         <button class="tab-btn" id="tab-pedido" onclick="switchTab('pedido')">
             <span>🥖</span><span>Pedido</span>
         </button>
-        <button class="tab-btn" id="tab-mais" onclick="switchTab('mais')">
+        <button class="tab-btn" id="tab-mais" onclick="if (!maisLongoFoi()) switchTab('mais')">
             <span class="icono-mais"><span>☰</span></span><span>Mais<span id="badge-mais-copia" title="Falta fazer uma cópia de segurança" style="display:none; font-size:10px; margin-left:2px;">⚠️</span></span>
         </button>
     </nav>
@@ -5014,6 +5015,7 @@ var UJ = (function () {
         // print = true: A4 em mm (idêntico às folhas em branco já usadas); print = false: ecrã
         function ffHtmlFolha(fi, dados, print) {
             const fls = ffFolhas(dados.ini), fl = (fls[fi] || []).slice(), extra = false;   // Beta 0.1.48: sem folha extra; 8 colunas por folha
+            const mao = !!print && ffImpModo !== 'normal', branco = !!print && ffImpModo === 'branco', tot = fls.length + (mao ? 1 : 0);   // Beta 0.1.49
             if (print) while (fl.length < FF_POR) fl.push(null);
             const por = Math.max(fl.length, 1);
             const B = print ? 'border:0.3mm solid #000;' : '';
@@ -5022,13 +5024,13 @@ var UJ = (function () {
             const xs = fl.map(sl => { const c = ffClienteDe(sl); return c ? dados.clientes[String(c.id)] : null; });
             let h = '';
             if (print) {
-                const nNormais = fls.length;
-                h += '<div class="ff-folha" style="font-family: Arial, Helvetica, sans-serif; color:#000; page-break-inside:avoid; -webkit-print-color-adjust:exact; print-color-adjust:exact; ' + (fi < fls.length - 1 ? 'page-break-after:always; break-after:page;' : '') + '">'
+                const nNormais = tot;
+                h += '<div class="ff-folha" style="font-family: Arial, Helvetica, sans-serif; color:#000; page-break-inside:avoid; -webkit-print-color-adjust:exact; print-color-adjust:exact; ' + (fi < tot - 1 ? 'page-break-after:always; break-after:page;' : '') + '">'
                     + '<div style="display:flex; justify-content:space-between; align-items:baseline; margin:0 0 2mm 0;"><span style="font-size:15px; font-weight:bold;">FIADOS VILA DE REI ' + FOLHAS_MESES[Number(dados.ini.slice(5, 7)) - 1].toUpperCase() + ' ' + dados.ini.slice(0, 4) + '</span><span style="font-size:10px;">' + (extra ? 'Folha extra' : 'Folha ' + (fi + 1) + '/' + nNormais) + '</span></div>'
                     + '<table style="width:100%; border-collapse:collapse; table-layout:fixed;"><colgroup><col style="width:' + wDia + '%">' + fl.map(() => '<col style="width:' + wCol + '%">').join('') + '</colgroup><tbody>';
                 h += '<tr><td rowspan="2" style="' + B + '"></td>' + cab.map(x => '<td style="' + B + ' height:8mm; font-size:8.5px; text-align:center; padding:0 1mm; line-height:1.1; overflow:hidden;">' + esc(x[0]) + '</td>').join('') + '</tr>';
                 h += '<tr>' + cab.map(x => '<td style="' + B + ' height:9mm; font-size:11px; font-weight:bold; text-align:center; padding:0 1mm; line-height:1.1; overflow:hidden;">' + esc(x[1]) + '</td>').join('') + '</tr>';
-                h += '<tr style="height:12mm;"><td style="' + B + ' font-size:9px; font-weight:bold; padding:0 1.5mm;">SALDO</td>' + xs.map(x => '<td style="' + B + ' font-size:' + (x && x.modo === 'pao' ? '7.5px' : '10px') + '; font-weight:bold; text-align:center; padding:0 1mm; line-height:1.1;">' + ffSaldoHtml(x) + '</td>').join('') + '</tr>';
+                h += '<tr style="height:12mm;"><td style="' + B + ' font-size:9px; font-weight:bold; padding:0 1.5mm;">SALDO</td>' + xs.map(x => '<td style="' + B + ' font-size:' + (x && x.modo === 'pao' ? '7.5px' : '10px') + '; font-weight:bold; text-align:center; padding:0 1mm; line-height:1.1;">' + (branco ? '' : ffSaldoHtml(x)) + '</td>').join('') + '</tr>';
             } else {
                 h += '<table class="ff-tab" style="min-width:' + (58 + por * 86) + 'px; width:100%;"><colgroup><col style="width:58px">' + fl.map(() => '<col style="width:86px">').join('') + '</colgroup><tbody>';
                 h += '<tr>' + '<td class="h h0"></td>' + cab.map((x, i) => '<td class="h' + (x[1] ? '' : ' vz') + '" onclick="ffColAbrir(' + fi + ',' + i + ')"><small>' + esc(x[0]) + '</small>' + (x[1] ? esc(x[1]) : '') + '</td>').join('') + '</tr>';
@@ -5039,7 +5041,7 @@ var UJ = (function () {
                 if (print) {
                     const bg = esc2 ? ' background:#9a9a9a;' : '';
                     h += '<tr style="height:7mm;"><td style="' + B + ' background:' + (esc2 ? '#9a9a9a' : '#d4d4d4') + '; font-size:10px; padding:0 1.5mm; white-space:nowrap;"><b>' + d + '</b> <span style="font-size:8.5px;">' + FF_DIAS3[wd] + '</span></td>'
-                        + xs.map(x => '<td style="' + B + bg + ' font-size:' + (x && x.modo === 'pao' ? '7.5px' : '10px') + '; text-align:center; padding:0 1mm; line-height:1.05;">' + ffCelHtml(x, iso) + '</td>').join('') + '</tr>';
+                        + xs.map(x => '<td style="' + B + bg + ' font-size:' + (x && x.modo === 'pao' ? '7.5px' : '10px') + '; text-align:center; padding:0 1mm; line-height:1.05;">' + (branco ? ((x && !esc2 && !ffDiaVisita(x.c, iso)) ? '–' : '') : ffCelHtml(x, iso)) + '</td>').join('') + '</tr>';
                 } else {
                     const ed = ffEdit && iso < dados.primeiro;   // Beta 0.1.10 · N21: só os dias antes do primeiro movimento, e só com «Preencher» ligado
                     h += '<tr><td class="d' + (esc2 ? ' esc' : '') + '"><b>' + d + '</b> ' + FF_DIAS3[wd] + '</td>' + xs.map(x => {
@@ -5049,7 +5051,7 @@ var UJ = (function () {
                 }
             }
             if (print) {
-                h += '<tr style="height:8mm;"><td style="' + B + ' font-size:10px; font-weight:bold; background:#d4d4d4; padding:0 1.5mm;">TOTAL</td>' + xs.map(x => '<td style="' + B + ' font-size:' + (x && x.modo === 'pao' ? '7.5px' : '10px') + '; font-weight:bold; text-align:center; padding:0 1mm; line-height:1.1;">' + ffTotalHtml(x) + '</td>').join('') + '</tr></tbody></table></div>';
+                h += '<tr style="height:8mm;"><td style="' + B + ' font-size:10px; font-weight:bold; background:#d4d4d4; padding:0 1.5mm;">TOTAL</td>' + xs.map(x => '<td style="' + B + ' font-size:' + (x && x.modo === 'pao' ? '7.5px' : '10px') + '; font-weight:bold; text-align:center; padding:0 1mm; line-height:1.1;">' + (mao ? '' : ffTotalHtml(x)) + '</td>').join('') + '</tr></tbody></table></div>';
             } else {
                 h += '<tr><td class="d tt" style="background:#cbd5e1;">TOTAL</td>' + xs.map(x => '<td class="tt' + (x && x.modo === 'pao' ? ' pq' : '') + '">' + ffTotalHtml(x) + '</td>').join('') + '</tr>';
                 h += '<tr><td class="d" style="height:auto;"></td>' + xs.map(x => {
@@ -5217,12 +5219,26 @@ var UJ = (function () {
             else { ffEdTirar(e.cid, e.iso); guardarEstado(); }
             ffEdFechar(); ffRender();
         }
-        function ffImprimir() {
+        // Beta 0.1.49 · o que imprimir: 'normal' (para entregar) · 'mao' (como vão, TOTAL em branco) · 'branco' (só nomes, dias e «–»).
+        // As duas «à mão» levam mais uma folha com 8 colunas vazias (clientes novos), caso o telemóvel falhe e seja preciso continuar no papel.
+        let ffImpModo = 'normal';
+        async function ffImprimirEscolher() {
+            const mes = FOLHAS_MESES[Number(String(ffMes).slice(5, 7)) - 1] + ' ' + String(ffMes).slice(0, 4);
+            const v = await escolherApp('O que queres imprimir de ' + mes + '?', [
+                { valor: 'normal', texto: '📄 As folhas do mês (para entregar)' },
+                { valor: 'mao', texto: '✍️ Como vão — para continuar à mão' },
+                { valor: 'branco', texto: '⬜ Em branco — para escrever à mão' }
+            ], 'Imprimir');
+            if (v) ffImprimir(v);
+        }
+        function ffImprimir(modo) {
+            ffImpModo = (modo === 'mao' || modo === 'branco') ? modo : 'normal';
             try {
                 const dados = ffDados(ffMes), area = document.getElementById('area-impressao-ff');
-                area.innerHTML = ffFolhas(dados.ini).map((x, i) => ffHtmlFolha(i, dados, true)).join('');   // Beta 0.1.48: as folhas que o mês tiver
+                const n = ffFolhas(dados.ini).length + (ffImpModo === 'normal' ? 0 : 1);   // Beta 0.1.48: as folhas que o mês tiver (+1 vazia nas «à mão»)
+                area.innerHTML = Array.from({ length: n }, (x, i) => ffHtmlFolha(i, dados, true)).join('');
                 document.body.classList.add('ff-imprimindo');
-                const limpar = () => { document.body.classList.remove('ff-imprimindo'); area.innerHTML = ''; window.removeEventListener('afterprint', limpar); };
+                const limpar = () => { document.body.classList.remove('ff-imprimindo'); area.innerHTML = ''; ffImpModo = 'normal'; window.removeEventListener('afterprint', limpar); };
                 window.addEventListener('afterprint', limpar);
                 window.print();
             } catch (e) { console.error(e); document.body.classList.remove('ff-imprimindo'); alert('Não foi possível abrir a impressão neste navegador.'); }
@@ -9596,6 +9612,27 @@ var UJ = (function () {
             guardarEstado();
             renderJornadaUI();
         }
+
+        // Beta 0.1.49 · manter «Mais» carregado (~0,6 s) pausa a jornada em qualquer ecrã; se já está em pausa, retoma. Um toque normal abre o Mais.
+        let _maisLongo = false;
+        function maisLongoFoi() { const v = _maisLongo; _maisLongo = false; return v; }
+        function jornadaPausaRapida() {
+            const j = estado.jornada_activa;
+            if (!j) { avisoRapido('Não há jornada aberta.'); return; }
+            const pausar = !j.enPausa;
+            try { if (navigator.vibrate) navigator.vibrate(pausar ? 90 : [40, 60, 40]); } catch (e) {}
+            alternarPausaJornada();
+            avisoRapido(pausar ? '⏸️ Jornada em pausa. Para retomar: «Retomar» na faixa de cima, ou mantém «Mais» carregado.' : '▶️ Jornada retomada.');
+        }
+        (function () {
+            const b = document.getElementById('tab-mais'); if (!b) return;
+            let t = null, x0 = 0, y0 = 0;
+            const parar = () => { if (t) { clearTimeout(t); t = null; } };
+            b.addEventListener('pointerdown', ev => { _maisLongo = false; x0 = ev.clientX; y0 = ev.clientY; parar(); t = setTimeout(() => { t = null; _maisLongo = true; jornadaPausaRapida(); }, 600); });
+            b.addEventListener('pointermove', ev => { if (t && (Math.abs(ev.clientX - x0) > 12 || Math.abs(ev.clientY - y0) > 12)) parar(); });
+            ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => b.addEventListener(n, parar));
+            b.addEventListener('contextmenu', ev => ev.preventDefault());
+        })();
 
         function abrirModalSaidaJornada() {
             // Se limpian los campos para que un feriado/nota de un día no pase al siguiente
