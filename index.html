@@ -1162,7 +1162,7 @@
             </div>
         </div>
         <label class="mais-opcao"><input type="checkbox" id="mais-deslizar" onchange="deslizarAlternar(this.checked)"> ↔️ Deslizar para mudar de pestanha</label>
-        <p class="app-version" id="app-version">Beta 0.1.50</p>
+        <p class="app-version" id="app-version">Beta 0.1.51</p>
     </div>
 
     <!-- SUBMÓDULOS -->
@@ -8593,78 +8593,50 @@ var UJ = (function () {
             return aldea;
         }
 
-        // ===== v23.9 · Próxima paragem de hoje (ponto vermelho nas pestanhas Encomendas / Fiados) =====
-        // Junta as encomendas por entregar e os fiados por atender de hoje, pela ordem da rota do dia (um só plano para as duas listas).
-        // Devolve em que pestanha(s) cai a próxima paragem. Se o módulo Fiados ainda não carregou, não mostra nada (melhor que enganar).
+        // ===== Pontos das pestanhas Encomendas / Fiados =====
+        // Beta 0.1.51 · AZUL: acende quando o primeiro por fazer da lista de Encomendas (encomendas + lembretes, pela mesma ordem da lista) é um
+        //   lembrete. Os fiados não contam. VERMELHO: só quando na paragem do 📍 da Calculadora há encomendas por entregar (Encomendas) ou fiados
+        //   por atender (Fiados) — o mesmo que conta o número do 📍. Sem 📍 não acende.
         function proximaCalcular() {
-            const res = { reparto: false, fiados: false, quem: '', lem: false, lemTexto: '' };
-            if (!fiadosListo || !fiadosFrame) return res;
-            let fia = null;
-            try { const w = fiadosFrame.contentWindow; if (w && typeof w.fiadosPendentesHoje === 'function') fia = w.fiadosPendentesHoje(); } catch (e) {}
-            if (!Array.isArray(fia)) return res;
-            const hoy = new Date(), f = formatearFechaLocal(hoy), dia = NOMES_DIA[hoy.getDay()];
-            const entregues = estado.entregados_ids || {};
-            const itens = [];
-            // v23.14: as notas/avisos contam como as encomendas (estão na mesma lista e também se marcam como feitas)
-            (estado.encomiendas || []).forEach(e => {
-                if (!e || e.fecha !== f || entregues[e.id]) return;
-                itens.push({ tab: 'reparto', it: { nombre: e.nombre, aldea: e.aldea }, depois: false, o: 0, seq: 0 });
-            });
-            // v23.14: os lembretes de hoje por fazer entram na mesma ordem (o ponto acende em Encomendas quando um é o primeiro)
-            lembretesDoDia(f).forEach(l => {
-                if (l.feitos && l.feitos[f]) return;
-                itens.push({ tab: 'reparto', lem: l, it: lembreteItemAncla(l), depois: false, o: 1, seq: Number(l.seq) || 0 });
-            });
-            fia.forEach(c => itens.push({ tab: 'fiados', it: { id: c.id, nombre: c.name, aldea: c.village }, depois: !!c.depois, o: 0, seq: 0 }));
-            if (!itens.length) return res;
-            // Beta 0.1.48: o que já se fez hoje (encomendas entregues, fiados atendidos, lembretes feitos) diz até onde a rota já chegou
-            // Beta 0.1.50: menos os fiados registados em bloco pela barra de Habituais (feitos antes de lá chegar), até se tocar neles à mão
-            const feitosIt = [];
-            (estado.encomiendas || []).forEach(e => { if (e && e.fecha === f && entregues[e.id]) feitosIt.push({ nombre: e.nombre, aldea: e.aldea }); });
-            try { const w = fiadosFrame.contentWindow; if (w && typeof w.fiadosHojeLista === 'function') (w.fiadosHojeLista() || []).forEach(c => { if (c && c.feito && !c.bloco) feitosIt.push({ id: c.id, nombre: c.name, aldea: c.village }); }); } catch (e) {}
-            const plan = rutaPlan(dia, itens.map(x => x.it).filter(Boolean).concat(feitosIt));
-            let chegou = -Infinity;
-            feitosIt.forEach(it => { const lu = plan.lugar(it); if (lu.i !== 99999) chegou = Math.max(chegou, plan.clave(it)); });
-            lembretesDoDia(f).forEach(l => { if (l.feitos && l.feitos[f]) { const kl = lembreteClave(l, plan); if (kl < 1e12) chegou = Math.max(chegou, kl); } });
-            itens.forEach(x => {
-                if (x.lem) {   // lembrete: a mesma posição que tem na lista de Encomendas
-                    const kl = lembreteClave(x.lem, plan);
-                    x.cli = 'l' + x.lem.id;
-                    x.k = kl >= 1e12 ? 2e12 : kl;   // «no fim do dia» vem depois de tudo (também dos fiados «cobrar no fim»)
-                    return;
-                }
-                const id = plan.resolver(x.it);
-                x.cli = id !== null ? 'i' + id : 'n' + normalizarBusqueda(x.it.nombre || '') + '|' + (x.it.aldea || '');
-                x.k = plan.clave(x.it) + (x.depois ? 1e12 : 0);   // «cobrar no fim» só depois de tudo o resto
-            });
-            itens.sort((a, b) => (a.k - b.k) || (a.tab === b.tab ? ((a.o - b.o) || (a.seq - b.seq)) : (a.tab === 'reparto' ? -1 : 1)));
-            // Beta 0.1.48: o AZUL acende quando a rota já chegou ou passou o sítio do lembrete, ou seja, quando não há nada por fazer entre
-            // o ponto mais adiante já feito hoje e ele (as paragens saltadas para trás já não o apagam). Um lembrete «no fim do dia» acende quando não
-            // há nada por fazer por diante. O VERMELHO não muda: continua na primeira paragem de verdade por fazer (também se ficou para trás).
-            const reais = itens.filter(x => !x.lem);
-            const aceso = itens.find(x => x.lem && !reais.some(y => y.k > chegou && y.k < x.k));
-            if (aceso) { res.lem = true; res.lemTexto = aceso.lem.texto; }
-            const real = reais[0];
-            if (real) {
-                itens.forEach(x => { if (!x.lem && x.cli === real.cli && x.k === real.k) res[x.tab] = true; });   // mesmo cliente com encomenda e fiado: nas duas
-                res.quem = real.it.nombre || '';
-            }
+            const res = { reparto: false, fiados: false, quem: '', quemR: '', quemF: '', aqui: '', lem: false, lemTexto: '' };
+            const f = formatearFechaLocal(new Date());
+            try {
+                const entregues = estado.entregados_ids || {};
+                const delDia = (estado.encomiendas || []).filter(e => e && e.fecha === f);
+                const lembs = lembretesDoDia(f);
+                const itemRota = e => ({ nombre: e.nombre, aldea: e.aldea });
+                const plan = rutaPlan(nomeDiaDe(f), delDia.map(itemRota).concat(lembs.map(lembreteItemAncla).filter(Boolean)));   // como em renderReparto
+                const pend = [];
+                delDia.forEach((e, i) => { if (!entregues[e.id]) pend.push({ k: plan.clave(itemRota(e)), o: 0, seq: 0, i }); });
+                lembs.forEach((l, i) => { if (!(l.feitos && l.feitos[f])) pend.push({ lem: l, k: lembreteClave(l, plan), o: 1, seq: Number(l.seq) || 0, i }); });
+                pend.sort((a, b) => (a.k - b.k) || (a.o - b.o) || (a.seq - b.seq) || (a.i - b.i));
+                if (pend[0] && pend[0].lem) { res.lem = true; res.lemTexto = pend[0].lem.texto; }
+            } catch (e) { console.error('Ponto azul:', e); }
+            const aqui = chipActual();
+            if (!aqui) return res;
+            const cont = chipContar();   // null enquanto o Fiados não carregou (melhor nada que enganar)
+            const r = cont && cont[aqui];
+            if (!r) return res;
+            res.aqui = aqui;
+            if (r.pe > 0) { res.reparto = true; res.quemR = r.nomesE.join(', '); }
+            if (r.pf > 0) { res.fiados = true; res.quemF = r.nomesF.join(', '); }
+            res.quem = [res.quemR, res.quemF].filter(Boolean).join(', ');
             return res;
         }
-        function proximaRefrescar() {
-            let r = { reparto: false, fiados: false, quem: '', lem: false, lemTexto: '' };
+        function proximaRefrescar() { pontosRefrescar(); try { chipRender(); } catch (e) {} }   // Beta 0.1.51
+        function pontosRefrescar() {
+            let r = { reparto: false, fiados: false, quem: '', quemR: '', quemF: '', aqui: '', lem: false, lemTexto: '' };
             try { r = proximaCalcular(); } catch (e) { console.error('Próxima paragem:', e); }
             [['reparto', 'dot-reparto', 'tab-reparto'], ['fiados', 'dot-fiados', 'tab-fiados']].forEach(([k, idDot, idTab]) => {
                 const dot = document.getElementById(idDot), tab = document.getElementById(idTab);
                 if (dot) dot.classList.toggle('on', !!r[k]);
                 const partes = [];
                 if (k === 'reparto' && r.lem) partes.push('Lembrete: 🔔 ' + r.lemTexto);
-                if (r[k]) partes.push('Próxima paragem: ' + r.quem);
+                if (r[k]) partes.push('Por fazer em ' + r.aqui + ': ' + (k === 'reparto' ? r.quemR : r.quemF));
                 if (tab) { if (partes.length) tab.title = partes.join(' · '); else tab.removeAttribute('title'); }
             });
             const dl = document.getElementById('dot-lem');
             if (dl) { dl.classList.toggle('on', !!r.lem); dl.classList.toggle('ao-lado', !!r.lem && !!r.reparto); }
-            try { chipRefrescar(); } catch (e) {}   // Beta 0.1.31: o número por aldeia do 📍
         }
         setInterval(() => { if (!document.hidden) proximaRefrescar(); }, 3000);
         setTimeout(() => { try { ffOrdemMes(ffMesAntes(ffMesHoje())); } catch (e) {} }, 9000);   // Beta 0.1.48: guarda a ordem das folhas do mês que acabou
@@ -8731,9 +8703,10 @@ var UJ = (function () {
             for (let i = 0; i < paradas.length; i++) if (!paradas[i].vis) return paradas[i].etiqueta;
             return '';
         }
-        function chipRefrescar() {
+        function chipRender() {   // Beta 0.1.31: o número por aldeia do 📍
             try { const w = fiadosFrame && fiadosFrame.contentWindow; if (w && typeof w.renderChipAldea === 'function') w.renderChipAldea(); } catch (e) {}
         }
+        function chipRefrescar() { chipRender(); try { pontosRefrescar(); } catch (e) {} }   // Beta 0.1.51: o vermelho segue o 📍
         // Move o botão para uma paragem. Com um nome simples (vindo de uma entrega, p. ex.) escolhe a paragem de hoje que lhe corresponde:
         // a seguinte ainda não visitada; com uma etiqueta (Boafarinha ②) vai exatamente para essa.
         function chipPush(aldea) {
@@ -8781,11 +8754,11 @@ var UJ = (function () {
                 const vistos = (st.vistos && typeof st.vistos === 'object') ? st.vistos : (st.vistos = {});
                 let mudou = false;
                 const itens = [];
-                (estado.encomiendas || []).forEach(e => { if (e && e.fecha === f && e.aldea) itens.push({ it: { nombre: e.nombre, aldea: e.aldea }, feito: !!entregues[e.id] }); });
+                (estado.encomiendas || []).forEach(e => { if (e && e.fecha === f && e.aldea) itens.push({ t: 'e', it: { nombre: e.nombre, aldea: e.aldea }, feito: !!entregues[e.id] }); });
                 fia.forEach(c => {
                     if (!c.feito) { if (!vistos['i' + c.id]) { vistos['i' + c.id] = 1; mudou = true; } }
                     else if (!(c.el || vistos['i' + c.id])) return;   // atendido hoje sem nunca ter estado por atender (nem dívida nem ciclo): não conta
-                    itens.push({ it: { id: c.id, nombre: c.name, aldea: c.village }, feito: !!c.feito });
+                    itens.push({ t: 'f', it: { id: c.id, nombre: c.name, aldea: c.village }, feito: !!c.feito });
                 });
                 if (mudou) chipGuardar(st);
                 if (!itens.length) return res;
@@ -8793,8 +8766,9 @@ var UJ = (function () {
                 itens.forEach(x => {
                     const pa = plan.parada(x.it), et = pa ? pa.etiqueta : (x.it.aldea || '');
                     if (!et) return;
-                    const r = res[et] || (res[et] = { p: 0, f: 0 });
-                    if (x.feito) r.f++; else r.p++;
+                    const r = res[et] || (res[et] = { p: 0, f: 0, pe: 0, pf: 0, nomesE: [], nomesF: [] });   // Beta 0.1.51: pe/pf para o ponto vermelho
+                    if (x.feito) r.f++;
+                    else { r.p++; if (x.t === 'e') { r.pe++; r.nomesE.push(x.it.nombre || ''); } else { r.pf++; r.nomesF.push(x.it.nombre || ''); } }
                 });
             } catch (e) { console.error('Número por aldeia:', e); return null; }
             return res;
