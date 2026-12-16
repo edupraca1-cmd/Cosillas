@@ -1162,7 +1162,7 @@
             </div>
         </div>
         <label class="mais-opcao"><input type="checkbox" id="mais-deslizar" onchange="deslizarAlternar(this.checked)"> ↔️ Deslizar para mudar de pestanha</label>
-        <p class="app-version" id="app-version">Beta 0.1.51</p>
+        <p class="app-version" id="app-version">Beta 0.1.53</p>
     </div>
 
     <!-- SUBMÓDULOS -->
@@ -1541,7 +1541,7 @@
             </div>
             <div class="form-inline" id="enc-pad-fila" style="display:none; color:#9a3412; background:#fff7ed; border:1px solid #fdba74; border-radius:8px; padding:10px;">
                 <input type="checkbox" id="enc-pad">
-                <label for="enc-pad">🧺 A padaria acrescenta (pediram-no fora do horário)<small style="display:block; font-weight:400; margin-top:2px;">Não entra no teu pedido nem mexe na base: só te lembra de separar o pão para a Laranjeira nesse dia.</small></label>
+                <label for="enc-pad">🧺 A padaria acrescenta (pediram-no fora do horário)<small style="display:block; font-weight:400; margin-top:2px;">Não entra no teu pedido nem mexe na base: só te lembra de separar o pão para este cliente nesse dia (p. ex. o que o cliente pediu diretamente à padaria).</small></label>
             </div>
             <div class="form-group">
                 <label>1. Dias da encomenda:</label>
@@ -1629,7 +1629,7 @@
                 </div>
                 <div class="form-inline" id="editar-enc-pad-fila" style="display:none; color:#9a3412; background:#fff7ed; border:1px solid #fdba74; border-radius:8px; padding:10px; margin-top:10px;">
                     <input type="checkbox" id="editar-enc-pad">
-                    <label for="editar-enc-pad">🧺 A padaria acrescenta (pediram-no fora do horário)<small style="display:block; font-weight:400; margin-top:2px;">Não entra no teu pedido nem mexe na base: só te lembra de separar o pão para a Laranjeira nesse dia.</small></label>
+                    <label for="editar-enc-pad">🧺 A padaria acrescenta (pediram-no fora do horário)<small style="display:block; font-weight:400; margin-top:2px;">Não entra no teu pedido nem mexe na base: só te lembra de separar o pão para este cliente nesse dia (p. ex. o que o cliente pediu diretamente à padaria).</small></label>
                 </div>
             </div>
 
@@ -6268,18 +6268,18 @@ var UJ = (function () {
         function pedPadCard(D) {   // passo 5: a padaria soma-o sozinha, não está neste pedido
             const L = pedPads(D);
             if (!L.length) return '';
-            return `<div class="ped-aviso lar"><b>🧺 Laranjeira · a padaria acrescenta</b>${pedPadLinhas(L)}<div>Não está neste pedido: a padaria soma-o sozinha. Só tens de o separar a ${esc(pedDiaCurto(D))}.</div></div>`;
+            return `<div class="ped-aviso lar"><b>🧺 A padaria acrescenta</b>${pedPadLinhas(L)}<div>Não está neste pedido: a padaria soma-o sozinha. Só tens de o separar a ${esc(pedDiaCurto(D))}.</div></div>`;
         }
         function pedPadHoje() {   // hoje: o que separar para a Laranjeira (ainda por entregar)
             const hj = pedHoje(), L = pedPads(hj).filter(x => !x.feita);
             if (!L.length) return '';
-            return `<div class="ped-aviso lar"><b>🧺 Separar para a Laranjeira (hoje)</b>${pedPadLinhas(L)}<div>Vem da padaria, fora do teu pedido: separa-o ao carregar.</div></div>`;
+            return `<div class="ped-aviso lar"><b>🧺 Separar hoje (vem da padaria)</b>${pedPadLinhas(L)}<div>Vem da padaria, fora do teu pedido: separa-o ao carregar.</div></div>`;
         }
         function pedPadHub(hj, alvos) {   // hub: o de hoje e o que a padaria acrescenta nos próximos dias de trabalho
             let h = pedPadHoje();
             (alvos || []).forEach(Tx => {
                 const L = pedPads(Tx);
-                if (L.length) h += `<div class="ped-dia">🧺 ${esc(pedDiaCurto(Tx))}: a padaria acrescenta à Laranjeira ${L.map(x => '<b>' + (x.tem ? esc(pedSigTxt(x.q)) : esc(x.texto)) + '</b>').join(' + ')} (fora do teu pedido).</div>`;
+                if (L.length) h += `<div class="ped-dia">🧺 ${esc(pedDiaCurto(Tx))}: a padaria acrescenta ${L.map(x => esc(x.nome) + ' <b>' + (x.tem ? esc(pedSigTxt(x.q)) : esc(x.texto)) + '</b>').join(' + ')} (fora do teu pedido).</div>`;
             });
             return h;
         }
@@ -7041,8 +7041,11 @@ var UJ = (function () {
         function pedChegDif(D, id) {   // {e, c} se declaraste que chegou outra quantidade do que pediste; senão null
             const p = pedPedLer(D), o = p && p.cheg && typeof p.cheg === 'object' ? p.cheg[id] : null;
             if (!o || typeof o !== 'object') return null;
-            const e = pedN9(o.e), c = pedN9(o.c);
-            return e !== c ? { e, c } : null;
+            const e = pedN9(o.e), c = pedN9(o.c), pad = pedChegPad(D, id);
+            return (e !== c && c - pad !== e) ? { e, c, pad } : null;   // Beta 0.1.52: o que chegou a mais por ser da padaria para outros não é diferença
+        }
+        function pedChegPad(D, id) {   // Beta 0.1.52: o pão desse dia que a padaria acrescenta para clientes (e.pad), fora do teu pedido
+            try { return pedPads(D).reduce((t, x) => t + Math.max(0, pedN9(x.q[id])), 0); } catch (e) { return 0; }
         }
         function pedChegEn(D, id) {   // o pão de encomendas dentro do pedido desse dia
             const p = pedPedLer(D);
@@ -7101,7 +7104,7 @@ var UJ = (function () {
             const dif = STEP ? pedChegDif(D, id) : null, b0c = dif ? pedB0(D, id) : 0;
             let efx = ef, acx = acabou, subir = null, vend = null;
             if (dif) {
-                const disp = Math.max(0, dif.c - pedChegEn(D, id));
+                const disp = Math.max(0, dif.c - pedChegEn(D, id) - (dif.pad || 0));   // Beta 0.1.52: sem o da padaria para outros
                 if (acabou) subir = Math.max(disp, b0c) + STEP;
                 else { vend = Math.max(0, disp - ef); efx = b0c - vend; if (efx <= 0) subir = Math.max(vend + MARG, b0c + STEP); }
             }
@@ -7122,7 +7125,7 @@ var UJ = (function () {
                 delta = pedR5(id, Math.max(0, b0 + delta)) - b0;
             }
             const tipo = delta > 0 ? 'sobe' : delta < 0 ? 'desce' : (espera ? 'espera' : (cat === 'fixo' ? 'fixo' : 'mantem'));
-            return { tipo, delta, ef, acabou, nl, dif: dif ? { e: dif.e, c: dif.c, vend } : null, semS };
+            return { tipo, delta, ef, acabou, nl, dif: dif ? { e: dif.e, c: dif.c, pad: dif.pad || 0, vend } : null, semS };
         }
         function pedB0Viva(D, id) {   // Beta 0.1.34: referência do texto «→ base N»: enquanto nada foi aplicado, a base viva (pode ter mudado depois de guardar as sobras)
             const b0 = pedB0(D, id), r = pedSobLer(D);
@@ -7359,6 +7362,7 @@ var UJ = (function () {
             const D = pedHoje(), p = pedPedEsc(D);
             if (!p.tot) p.tot = Object.assign({}, pedCalc(D).tot);
             const antes = pedN9(p.tot[id]);   // Beta 0.1.35
+            const chegE = (p.cheg && p.cheg[id] && typeof p.cheg[id] === 'object') ? pedN9(p.cheg[id].e) : null;   // Beta 0.1.52: o que pediste, se tinha chegado diferente
             p.tot[id] = pedN9(v);
             if (p.cheg && p.cheg[id] && typeof p.cheg[id] === 'object') {   // Beta 0.1.33: o que chegou acompanha o número (e desfaz-se se voltou ao que pediste)
                 const o = p.cheg[id];
@@ -7366,7 +7370,7 @@ var UJ = (function () {
                 if (!Object.keys(p.cheg).length) delete p.cheg;
             }
             guardarEstado(); pedRenderSeg();
-            try { const r = pedSobEsc(D); r.pm = pedObj(r.pm); if (r.pm[id] === undefined) r.pm[id] = antes; if (r.pm[id] === p.tot[id]) delete r.pm[id]; if (!Object.keys(r.pm).length) delete r.pm; guardarEstado(); } catch (err) {}   // Beta 0.1.36: só se pergunta ao Guardar
+            try { const r = pedSobEsc(D); r.pm = pedObj(r.pm); if (r.pm[id] === undefined) r.pm[id] = chegE !== null ? chegE : antes; if (r.pm[id] === p.tot[id]) delete r.pm[id]; if (!Object.keys(r.pm).length) delete r.pm; guardarEstado(); } catch (err) {}   // Beta 0.1.36: só se pergunta ao Guardar
         }
         function pedSobPedProps(D) {   // Beta 0.1.36: as correcções do pedido de hoje feitas à mão nas Sobras → propostas «Mover a base?»
             const pm = pedObj(pedObj(pedObj(estado.pedido_sobras)[D]).pm), out = [];   // (pedSobLer não traz o .pm)
@@ -7379,7 +7383,7 @@ var UJ = (function () {
                 const de = base[id] || 0, para = PED_M5.includes(id) ? pedR5(id, Math.max(0, de + aj)) : Math.max(0, de + aj), sg = PED_SIGLA[id] || id;
                 if (para === de) return;
                 let mot = 'Mudaste o pedido de hoje de ' + antes + ' para ' + depois + ' ' + sg + ' à mão.';
-                if (para - de !== aj) mot += ' A base de ' + sg + ' é sempre múltiplo de 5: ' + (para > de ? 'sobe ' : 'desce ') + Math.abs(para - de) + ' (de ' + de + ' para ' + para + ').';
+                if (para - de !== aj) mot += PED_M5.includes(id) ? ' A base de ' + sg + ' é sempre múltiplo de 5: ' + (para > de ? 'sobe ' : 'desce ') + Math.abs(para - de) + ' (de ' + de + ' para ' + para + ').' : ' A base não desce abaixo de 0: desce ' + Math.abs(para - de) + ' (de ' + de + ' para ' + para + ').';   // Beta 0.1.52
                 out.push({ w, id, de, para, delta: para - de, org: 'ajuste', d: D, mot });
             });
             return out;
@@ -7391,7 +7395,7 @@ var UJ = (function () {
                 const de = base[id] || 0, para = PED_M5.includes(id) ? pedR5(id, Math.max(0, de + aj)) : Math.max(0, de + aj), sg = PED_SIGLA[id] || id;
                 if (para === de) return;
                 let mot = 'Mudaste o pedido de hoje de ' + antes + ' para ' + depois + ' ' + sg + ' à mão.';
-                if (para - de !== aj) mot += ' A base de ' + sg + ' é sempre múltiplo de 5: ' + (para > de ? 'sobe ' : 'desce ') + Math.abs(para - de) + ' (de ' + de + ' para ' + para + ').';
+                if (para - de !== aj) mot += PED_M5.includes(id) ? ' A base de ' + sg + ' é sempre múltiplo de 5: ' + (para > de ? 'sobe ' : 'desce ') + Math.abs(para - de) + ' (de ' + de + ' para ' + para + ').' : ' A base não desce abaixo de 0: desce ' + Math.abs(para - de) + ' (de ' + de + ' para ' + para + ').';   // Beta 0.1.52
                 const ac = await baseQuestionar('ajuste', 'Mover a base de ' + DIARIO_DIAS[w] + '?', 'Sobras de hoje · corrigiste o pedido à mão. O pedido de hoje fica ' + depois + '.', [{ w, id, de, para, delta: para - de, org: 'ajuste', d: D, mot }]);
                 baseAplicar(ac);
                 if (ac.length) { guardarEstado(); renderPedido(); }
@@ -7402,8 +7406,8 @@ var UJ = (function () {
             const r = pedSobLer(D), sg = PED_SIGLA[id] || id, cat = PED_CAT[id] || 'fixo';
             if (g.dif) {   // Beta 0.1.33
                 const b0 = pedB0(D, id), pa = Math.max(0, b0 + g.delta);
-                return g.acabou ? `Pediste ${g.dif.e} ${sg} e chegaram ${g.dif.c}. Acabou o ${sg}: a base sugerida parte do que chegou (ou da base, se for mais): ${b0} → ${pa}.`
-                    : `Pediste ${g.dif.e} ${sg} e chegaram ${g.dif.c}; sobraram ${g.ef}, vendeste ${g.dif.vend}. Base sugerida a partir do vendido (mais a margem de sempre): ${b0} → ${pa}.`;
+                return g.acabou ? `Pediste ${g.dif.e} ${sg} e chegaram ${g.dif.c}${g.dif.pad ? ' (' + g.dif.pad + ' da padaria para outros)' : ''}. Acabou o ${sg}: a base sugerida parte do que chegou (ou da base, se for mais): ${b0} → ${pa}.`
+                    : `Pediste ${g.dif.e} ${sg} e chegaram ${g.dif.c}${g.dif.pad ? ' (' + g.dif.pad + ' da padaria para outros)' : ''}; sobraram ${g.ef}, vendeste ${g.dif.vend}. Base sugerida a partir do vendido (mais a margem de sempre): ${b0} → ${pa}.`;
             }
             if (g.acabou) return `Acabou o ${sg} (sem sobras): sobe ${g.delta}.`;
             const s = r.s[id] || 0, c = r.c[id] || 0, sm = pedSmBase(D, id), ls = pedLarSob(D, id), nl = g.nl || 0;
@@ -7685,7 +7689,7 @@ var UJ = (function () {
                         const de = c.base[id] || 0, para = PED_M5.includes(id) ? pedR5(id, Math.max(0, de + ajM)) : Math.max(0, de + ajM), sg = PED_SIGLA[id] || id;
                         if (para === de) return;
                         let mot = 'Escreveste ' + pedSgn(ajM) + ' ' + sg + ' à mão no pedido de ' + pedDiaTxt(D) + '.';
-                        if (para - de !== ajM) mot += ' A base de ' + sg + ' é sempre múltiplo de 5: ' + (para > de ? 'sobe ' : 'desce ') + Math.abs(para - de) + ' (de ' + de + ' para ' + para + ').';
+                        if (para - de !== ajM) mot += PED_M5.includes(id) ? ' A base de ' + sg + ' é sempre múltiplo de 5: ' + (para > de ? 'sobe ' : 'desce ') + Math.abs(para - de) + ' (de ' + de + ' para ' + para + ').' : ' A base não desce abaixo de 0: desce ' + Math.abs(para - de) + ' (de ' + de + ' para ' + para + ').';   // Beta 0.1.52
                         props.push({ w, id, de, para, delta: para - de, org: 'ajuste', d: D, mot, comp: { d: D, id, v: -(para - de) } });
                     });
                     if (props.length) {
@@ -8597,6 +8601,7 @@ var UJ = (function () {
         // Beta 0.1.51 · AZUL: acende quando o primeiro por fazer da lista de Encomendas (encomendas + lembretes, pela mesma ordem da lista) é um
         //   lembrete. Os fiados não contam. VERMELHO: só quando na paragem do 📍 da Calculadora há encomendas por entregar (Encomendas) ou fiados
         //   por atender (Fiados) — o mesmo que conta o número do 📍. Sem 📍 não acende.
+        //   Beta 0.1.53: e só na pestanha do primeiro por fazer dessa paragem (as duas se esse cliente tem encomenda e fiado).
         function proximaCalcular() {
             const res = { reparto: false, fiados: false, quem: '', quemR: '', quemF: '', aqui: '', lem: false, lemTexto: '' };
             const f = formatearFechaLocal(new Date());
@@ -8618,8 +8623,9 @@ var UJ = (function () {
             const r = cont && cont[aqui];
             if (!r) return res;
             res.aqui = aqui;
-            if (r.pe > 0) { res.reparto = true; res.quemR = r.nomesE.join(', '); }
-            if (r.pf > 0) { res.fiados = true; res.quemF = r.nomesF.join(', '); }
+            const pr = r.prim;   // Beta 0.1.53: só a pestanha do primeiro por fazer desta paragem (pela ordem da rota)
+            if (pr && pr.e) { res.reparto = true; res.quemR = pr.nomesE.join(', '); }
+            if (pr && pr.f) { res.fiados = true; res.quemF = pr.nomesF.join(', '); }
             res.quem = [res.quemR, res.quemF].filter(Boolean).join(', ');
             return res;
         }
@@ -8632,7 +8638,7 @@ var UJ = (function () {
                 if (dot) dot.classList.toggle('on', !!r[k]);
                 const partes = [];
                 if (k === 'reparto' && r.lem) partes.push('Lembrete: 🔔 ' + r.lemTexto);
-                if (r[k]) partes.push('Por fazer em ' + r.aqui + ': ' + (k === 'reparto' ? r.quemR : r.quemF));
+                if (r[k]) partes.push('Próximo em ' + r.aqui + ': ' + (k === 'reparto' ? r.quemR : r.quemF));
                 if (tab) { if (partes.length) tab.title = partes.join(' · '); else tab.removeAttribute('title'); }
             });
             const dl = document.getElementById('dot-lem');
@@ -8768,7 +8774,13 @@ var UJ = (function () {
                     if (!et) return;
                     const r = res[et] || (res[et] = { p: 0, f: 0, pe: 0, pf: 0, nomesE: [], nomesF: [] });   // Beta 0.1.51: pe/pf para o ponto vermelho
                     if (x.feito) r.f++;
-                    else { r.p++; if (x.t === 'e') { r.pe++; r.nomesE.push(x.it.nombre || ''); } else { r.pf++; r.nomesF.push(x.it.nombre || ''); } }
+                    else {
+                        r.p++; if (x.t === 'e') { r.pe++; r.nomesE.push(x.it.nombre || ''); } else { r.pf++; r.nomesF.push(x.it.nombre || ''); }
+                        // Beta 0.1.53: o primeiro por fazer desta paragem, pela ordem da rota (o mesmo cliente pode ter encomenda e fiado)
+                        const k = plan.clave(x.it);
+                        if (!r.prim || k < r.prim.k) r.prim = { k, e: false, f: false, nomesE: [], nomesF: [] };
+                        if (k === r.prim.k) { if (x.t === 'e') { r.prim.e = true; r.prim.nomesE.push(x.it.nombre || ''); } else { r.prim.f = true; r.prim.nomesF.push(x.it.nombre || ''); } }
+                    }
                 });
             } catch (e) { console.error('Número por aldeia:', e); return null; }
             return res;
@@ -10215,11 +10227,12 @@ var UJ = (function () {
         function encPadSync(pref, init) {   // pref: 'enc' (nova) ou 'editar-enc'; init: acabou de abrir (não mexe na caixa)
             const nm = document.getElementById(pref + '-nombre'), fila = document.getElementById(pref + '-pad-fila'), cb = document.getElementById(pref + '-pad');
             if (!nm || !fila || !cb) return;
-            if (init) delete fila.dataset.v;
-            const lar = encEhLar(nm.value), vis = lar || (!!init && cb.checked);
-            if (vis && !fila.dataset.v) { fila.dataset.v = '1'; if (!init && pref === 'enc') cb.checked = !estado.jornada_activa; }   // nova: ligada por omissão se a jornada já acabou (como o fj)
-            if (!vis) { delete fila.dataset.v; cb.checked = false; }
-            fila.style.display = vis ? '' : 'none';
+            if (init) { delete fila.dataset.v; delete fila.dataset.auto; }
+            // Beta 0.1.52: a caixa serve para qualquer cliente; só a Laranjeira vem marcada sozinha (nova, depois da jornada)
+            const lar = encEhLar(nm.value);
+            if (lar && !fila.dataset.v) { fila.dataset.v = '1'; if (!init && pref === 'enc' && !estado.jornada_activa && !cb.checked) { cb.checked = true; fila.dataset.auto = '1'; } }
+            if (!lar && fila.dataset.v) { delete fila.dataset.v; if (fila.dataset.auto) { cb.checked = false; delete fila.dataset.auto; } }
+            fila.style.display = '';
         }
 
         function guardarEncomienda() {
@@ -10244,7 +10257,7 @@ var UJ = (function () {
             const fechas = selectorDiasEnc ? selectorDiasEnc.getSeleccion() : [];
             if (!fechas.length) { alert("Selecione pelo menos um dia no calendário."); alternarCalendarioEnc(true); return; }
 
-            const padOn = !esAviso && encEhLar(nombre) && !!document.getElementById('enc-pad').checked;   // Beta 0.1.20
+            const padOn = !esAviso && !!document.getElementById('enc-pad').checked;   // Beta 0.1.20 · 0.1.52: qualquer cliente
             const vespAntes = pedVespSnap(fechas);   // Beta 0.1.37
             const grp = fechas.length > 1 ? 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) : '';   // Beta 0.1.7: encomendas feitas juntas (várias datas) formam um grupo
             fechas.forEach(f => {
@@ -10416,7 +10429,7 @@ var UJ = (function () {
             enc.pedido = pedidoNuevo;
             enc.esAviso = document.getElementById('editar-enc-es-aviso').checked;
             enc.pedirDiaAnterior = document.getElementById('editar-enc-pedir-vespera').checked;
-            const padNovo = !enc.esAviso && encEhLar(nombreNuevo) && !!document.getElementById('editar-enc-pad').checked;   // Beta 0.1.20
+            const padNovo = !enc.esAviso && !!document.getElementById('editar-enc-pad').checked;   // Beta 0.1.20 · 0.1.52: qualquer cliente
             if (padNovo) enc.pad = true; else delete enc.pad;
             const cPed = pedidoAntes !== pedidoNuevo, cAv = avisoAntes !== !!enc.esAviso, cVe = vesperaAntes !== !!enc.pedirDiaAnterior, cPad = padAntes !== padNovo;
             outros.forEach(m => { if (cPed) m.pedido = pedidoNuevo; if (cAv) m.esAviso = enc.esAviso; if (cVe) m.pedirDiaAnterior = enc.pedirDiaAnterior; if (cPad) { if (padNovo) m.pad = true; else delete m.pad; } });
